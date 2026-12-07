@@ -12,6 +12,7 @@ urlpatterns = [
     path("<int:pk>/delete/", views.card_delete, name="delete"),
     path("<int:pk>/activate/", views.card_activate, name="activate"),
     path("<int:pk>/archive/", views.card_archive, name="archive"),
+    path("<int:pk>/rule-notes/", views.card_rule_notes, name="rule_notes"),
     path("all/", views.all_cards, name="all_cards"),
     path("rules/", views.rule_list, name="rules"),
     path("rules/add/", views.rule_add, name="rule_add"),

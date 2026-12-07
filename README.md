@@ -66,3 +66,13 @@ python manage.py runserver 8080
 3. **Chef Cards → New Chef Card**: the required rules are already locked in → create → **Activate this card**.
 4. Edit the card's rules: it becomes version 2 and goes back to draft.
 5. Register a **Kitchen** account: the dashboard links to All Chef Cards and the Rule library.
+
+## Running the Tests (PD3)
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python manage.py test                   # all tests
+python manage.py test chefcards -v 2    # core feature tests, with names
+```
+
+The tests run on a temporary in-memory SQLite database, so they never change the Supabase data. The 23 tests cover valid and invalid input, login required, blocked access to another user's records, role checks, business rules BR-07/13/14/15, the custom 404 page and delete confirmation.

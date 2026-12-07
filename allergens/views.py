@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -37,8 +38,13 @@ def profile_notes_edit(request):
 
 
 @login_required
+@transaction.atomic
 def allergen_add(request):
-    """CREATE: add an allergen (major or custom) with a severity (BR-06, BR-07, BR-08)."""
+    """CREATE: add an allergen (major or custom) with a severity (BR-06, BR-07, BR-08).
+
+    Atomic: saving the allergen also updates the diner's Chef Cards (signals),
+    so either everything is saved or nothing is.
+    """
     profile = get_profile(request.user)
     form = ProfileAllergenForm(request.POST or None, profile=profile)
     if request.method == "POST":
@@ -51,6 +57,7 @@ def allergen_add(request):
 
 
 @login_required
+@transaction.atomic
 def allergen_edit(request, pk):
     """UPDATE: change severity or note. Users can only edit their own entries."""
     profile = get_profile(request.user)
@@ -66,8 +73,9 @@ def allergen_edit(request, pk):
 
 
 @login_required
+@transaction.atomic
 def allergen_delete(request, pk):
-    """DELETE: remove an allergen from the profile after confirmation."""
+    """DELETE: GET shows a confirmation page; only POST removes the allergen."""
     profile = get_profile(request.user)
     item = get_object_or_404(ProfileAllergen.objects.select_related("allergen"), pk=pk, profile=profile)
     if request.method == "POST":

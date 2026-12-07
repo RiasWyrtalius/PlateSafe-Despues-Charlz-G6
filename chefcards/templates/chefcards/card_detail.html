@@ -37,7 +37,10 @@
     <div class="ps-perf" aria-hidden="true"></div>
     <div class="ps-ticket__foot">
       <span>{{ items|length }} allergen{{ items|length|pluralize }} and {{ card_rules|length }} kitchen rule{{ card_rules|length|pluralize }}</span>
-      {% if is_owner and card.card_status != "ARCHIVED" %}<a class="ps-link ps-no-print" href="{% url 'chefcards:edit' card.pk %}">Edit card</a>{% endif %}
+      {% if is_owner and card.card_status != "ARCHIVED" %}
+        <a class="ps-link ps-no-print" href="{% url 'chefcards:edit' card.pk %}">Edit card</a>
+        {% if card_rules %}<a class="ps-link ps-no-print" href="{% url 'chefcards:rule_notes' card.pk %}">Add notes to rules</a>{% endif %}
+      {% endif %}
     </div>
   </article>
 
@@ -63,7 +66,12 @@
     {% if card_rules %}
       <ul class="ps-dotlist">
         {% for link in card_rules %}
-          <li><span>{{ link.rule.rule_text }}{% if link.is_auto_added %} <span class="ps-tag">Required</span>{% endif %}</span></li>
+          <li>
+            <span>
+              {{ link.rule.rule_text }}{% if link.is_auto_added %} <span class="ps-tag">Required</span>{% endif %}
+              {% if link.custom_note %}<br><small class="ps-muted">Note: {{ link.custom_note }}</small>{% endif %}
+            </span>
+          </li>
         {% endfor %}
       </ul>
     {% else %}
