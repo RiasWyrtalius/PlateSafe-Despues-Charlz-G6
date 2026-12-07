@@ -12,7 +12,7 @@ from .services import activate_card, auto_rules_with_reasons, mark_card_changed,
 
 
 def _own_card(request, pk):
-    """Diners can only touch their own cards."""
+    """Diners can only touch their own cards (another user's ID returns 404)."""
     return get_object_or_404(
         ChefCard.objects.select_related("profile__user"), pk=pk, profile__user=request.user
     )
@@ -31,7 +31,7 @@ def _save_manual_rules(card, rule_ids):
 def card_list(request):
     """READ: the logged-in diner's cards."""
     profile = get_profile(request.user)
-    cards = profile.chef_cards.prefetch_related("card_rules")
+    cards = profile.chef_cards.prefetch_related("card_rules__rule")
     return render(request, "chefcards/card_list.html", {
         "cards": cards,
         "allergen_count": profile.items.count(),
@@ -51,6 +51,7 @@ def card_create(request):
     form = ChefCardForm(request.POST or None, auto_rule_ids=[a["rule"].pk for a in auto_rules])
     if request.method == "POST":
         if form.is_valid():
+            # Card + its rules are saved together, or not at all.
             with transaction.atomic():
                 card = form.save(commit=False)
                 card.profile = profile
@@ -106,6 +107,7 @@ def card_edit(request, pk):
         if form.is_valid():
             old_rules = set(card.card_rules.filter(is_auto_added=False).values_list("rule_id", flat=True))
             new_rules = {r.pk for r in form.cleaned_data["selected_rules"]}
+            # Card, rules and version bump are saved together, or not at all.
             with transaction.atomic():
                 card = form.save()
                 _save_manual_rules(card, new_rules)
@@ -128,8 +130,9 @@ def card_edit(request, pk):
 
 
 @login_required
+@transaction.atomic
 def card_delete(request, pk):
-    """DELETE: remove a card after confirmation."""
+    """DELETE: GET shows a confirmation page; only POST deletes (card + its rule links)."""
     card = _own_card(request, pk)
     if request.method == "POST":
         title = card.card_title
@@ -142,7 +145,7 @@ def card_delete(request, pk):
 @login_required
 @require_POST
 def card_activate(request, pk):
-    """BR-13 + BR-15: make this the one card shown to the kitchen."""
+    """BR-13 + BR-15: make this the one card shown to the kitchen (atomic in services.activate_card)."""
     card = _own_card(request, pk)
     if not card.profile.items.exists():
         messages.error(request, "Add at least one allergen before activating a Chef Card.")
@@ -154,12 +157,17 @@ def card_activate(request, pk):
 
 @login_required
 @require_POST
+@transaction.atomic
 def card_archive(request, pk):
     card = _own_card(request, pk)
+    if card.card_status == ChefCard.Status.ARCHIVED:
+        messages.info(request, f"'{card.card_title}' is already archived.")
+        return redirect("chefcards:list")
     card.card_status = ChefCard.Status.ARCHIVED
     card.save(update_fields=["card_status", "updated_at"])
     messages.success(request, f"'{card.card_title}' was archived.")
     return redirect("chefcards:list")
+
 
 @login_required
 @transaction.atomic
@@ -179,10 +187,13 @@ def card_rule_notes(request, pk):
         messages.error(request, "Please fix the errors below.")
     return render(request, "chefcards/rule_notes_form.html", {"card": card, "formset": formset})
 
+
+# ---------- Kitchen role: all cards + rule library ----------
+
 @admin_required
 def all_cards(request):
     status = request.GET.get("status", "")
-    cards = ChefCard.objects.select_related("profile__user").prefetch_related("card_rules")
+    cards = ChefCard.objects.select_related("profile__user").prefetch_related("card_rules__rule")
     if status in ChefCard.Status.values:
         cards = cards.filter(card_status=status)
     return render(request, "chefcards/admin_cards.html", {

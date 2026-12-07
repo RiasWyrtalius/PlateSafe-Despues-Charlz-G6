@@ -1,7 +1,13 @@
-﻿from django.db import models
+﻿from django.core.validators import MinLengthValidator, MinValueValidator, RegexValidator
+from django.db import models
 from django.db.models import Q
 
 from allergens.models import AllergenProfile, Severity
+
+RULE_CODE_VALIDATOR = RegexValidator(
+    r"^[A-Z][A-Z0-9_]{2,29}$",
+    "Use capital letters, digits and underscores (3–30 characters, starting with a letter).",
+)
 
 
 class PreparationRule(models.Model):
@@ -17,8 +23,8 @@ class PreparationRule(models.Model):
         (Severity.ANAPHYLACTIC, "Anaphylactic only"),
     ]
 
-    rule_code = models.CharField(max_length=30, unique=True)
-    rule_text = models.CharField(max_length=300)
+    rule_code = models.CharField(max_length=30, unique=True, validators=[RULE_CODE_VALIDATOR])
+    rule_text = models.CharField(max_length=300, validators=[MinLengthValidator(5)])
     rule_type = models.CharField(max_length=25, choices=RuleType.choices)
     auto_min_severity = models.CharField(max_length=15, choices=AUTO_SEVERITY_CHOICES, null=True, blank=True)
     is_active = models.BooleanField(default=True)
@@ -38,9 +44,10 @@ class ChefCard(models.Model):
         ACTIVE = "ACTIVE", "Active"
         ARCHIVED = "ARCHIVED", "Archived"
 
+    # CASCADE: a card belongs to one profile; deleting the profile/account removes its cards.
     profile = models.ForeignKey(AllergenProfile, on_delete=models.CASCADE, related_name="chef_cards")
-    card_title = models.CharField(max_length=100)
-    version_no = models.PositiveIntegerField(default=1)
+    card_title = models.CharField(max_length=100, validators=[MinLengthValidator(3)])
+    version_no = models.PositiveIntegerField(default=1, validators=[MinValueValidator(1)])
     card_status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
     special_instructions = models.CharField(max_length=500, blank=True)
     rules = models.ManyToManyField(PreparationRule, through="ChefCardRule", related_name="cards")
@@ -50,6 +57,7 @@ class ChefCard(models.Model):
     class Meta:
         ordering = ["-updated_at"]
         constraints = [
+            # BR-15: at most one ACTIVE card per profile.
             models.UniqueConstraint(
                 fields=["profile"],
                 condition=Q(card_status="ACTIVE"),
@@ -72,9 +80,11 @@ class ChefCard(models.Model):
 class ChefCardRule(models.Model):
     """Rules attached to a card (many-to-many link, SDD 4.4.12)."""
 
+    # CASCADE: links are removed with their card.
     card = models.ForeignKey(ChefCard, on_delete=models.CASCADE, related_name="card_rules")
+    # PROTECT: a rule used on any card can't be deleted (it is deactivated instead).
     rule = models.ForeignKey(PreparationRule, on_delete=models.PROTECT, related_name="card_links")
-    custom_note = models.CharField(max_length=200, blank=True)
+    custom_note = models.CharField(max_length=200, blank=True, validators=[MinLengthValidator(3)])
     is_auto_added = models.BooleanField(default=False)
 
     class Meta:
