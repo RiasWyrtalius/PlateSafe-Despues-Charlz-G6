@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Rule notes · PlateSafe{% endblock %}
+{% block content %}
+<h1>Notes for the kitchen</h1>
+<p>{{ card.card_title }} (version {{ card.version_no }})</p>
+
+{% if formset.forms %}
+<form method="post" novalidate>
+  {% csrf_token %}
+  {{ formset.management_form }}
+  {{ formset.non_form_errors }}
+  {% for form in formset %}
+    <div class="card">
+      {{ form.id }}
+      <strong>{{ form.instance.rule.rule_text }}</strong>
+      {% if form.instance.is_auto_added %}<small>(required)</small>{% endif %}
+      <p>{{ form.custom_note.label_tag }} {{ form.custom_note }}</p>
+      {% for e in form.custom_note.errors %}<p class="errorlist">{{ e }}</p>{% endfor %}
+    </div>
+  {% endfor %}
+  <button type="submit">Save notes</button>
+  <a href="{% url 'chefcards:detail' card.pk %}">Cancel</a>
+</form>
+{% else %}
+<p>This card has no rules yet. <a href="{% url 'chefcards:edit' card.pk %}">Add rules first.</a></p>
+{% endif %}
+{% endblock %}

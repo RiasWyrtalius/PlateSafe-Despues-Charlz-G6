@@ -6,7 +6,7 @@ from django.views.decorators.http import require_POST
 
 from allergens.utils import admin_required, get_profile, is_admin_user
 
-from .forms import ChefCardForm, PreparationRuleForm
+from .forms import ChefCardForm, PreparationRuleForm, RuleNoteFormSet
 from .models import ChefCard, ChefCardRule, PreparationRule
 from .services import activate_card, auto_rules_with_reasons, mark_card_changed, sync_auto_rules
 
@@ -161,6 +161,23 @@ def card_archive(request, pk):
     messages.success(request, f"'{card.card_title}' was archived.")
     return redirect("chefcards:list")
 
+@login_required
+@transaction.atomic
+def card_rule_notes(request, pk):
+    """ISS-02: edit the per-rule note shown to the kitchen. Only the owner can open it."""
+    card = _own_card(request, pk)
+    if card.card_status == ChefCard.Status.ARCHIVED:
+        messages.error(request, "Archived cards can't be edited.")
+        return redirect("chefcards:detail", pk=card.pk)
+    queryset = card.card_rules.select_related("rule")
+    formset = RuleNoteFormSet(request.POST or None, queryset=queryset)
+    if request.method == "POST":
+        if formset.is_valid():
+            formset.save()
+            messages.success(request, "Your rule notes were saved.")
+            return redirect("chefcards:detail", pk=card.pk)
+        messages.error(request, "Please fix the errors below.")
+    return render(request, "chefcards/rule_notes_form.html", {"card": card, "formset": formset})
 
 @admin_required
 def all_cards(request):
