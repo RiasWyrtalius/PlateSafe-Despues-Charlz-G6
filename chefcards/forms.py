@@ -1,8 +1,9 @@
 ﻿import re
 
+from django.forms import modelformset_factory
 from django import forms
 
-from .models import ChefCard, PreparationRule
+from .models import ChefCard, ChefCardRule, PreparationRule
 
 RULE_CODE_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{2,29}$")
 
@@ -85,3 +86,25 @@ class PreparationRuleForm(forms.ModelForm):
 
     def clean_auto_min_severity(self):
         return self.cleaned_data.get("auto_min_severity") or None
+
+class RuleNoteForm(forms.ModelForm):
+    """ISS-02: lets the diner add a short note to each rule on a card."""
+
+    class Meta:
+        model = ChefCardRule
+        fields = ["custom_note"]
+        labels = {"custom_note": "Note for this rule"}
+        widgets = {
+            "custom_note": forms.TextInput(attrs={"maxlength": 200, "placeholder": "Optional, up to 200 characters"}),
+        }
+
+    def clean_custom_note(self):
+        note = (self.cleaned_data.get("custom_note") or "").strip()
+        if note and len(note) < 3:
+            raise forms.ValidationError("A note must be at least 3 characters, or leave it empty.")
+        if "<" in note or ">" in note:
+            raise forms.ValidationError("Notes can't contain < or > characters.")
+        return note
+
+
+RuleNoteFormSet = modelformset_factory(ChefCardRule, form=RuleNoteForm, extra=0, can_delete=False)
