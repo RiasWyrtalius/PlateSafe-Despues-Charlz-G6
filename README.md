@@ -4,9 +4,26 @@ PlateSafe helps diners with severe food allergies share their allergen requireme
 
 **IT317 · Despues, Charlz David T. · G6**
 
+## Live Deployment
+- **Deployment link:** https://platesafe-despues.onrender.com
+- **GitHub repository:** https://github.com/RiasWyrtalius/PlateSafe-Despues-Charlz-G6
+- **Final SRS/SDD:** [`docs/PlateSafe-Despues-Charlz-G6-SRS.pdf`](docs/PlateSafe-Despues-Charlz-G6-SRS.pdf)
+
+> Hosted on Render's free plan, so the site sleeps when unused. The first load can take up to a minute.
+
+### Test accounts (test passwords only)
+| Role | Username | Password |
+| --- | --- | --- |
+| Diner | `diner_demo` | `PlateSafe#2026` |
+| Kitchen Staff | `kitchen_demo` | `PlateSafe#2026` |
+| Diner (extra sample data) | `diner_maria` | `PlateSafe#2026` |
+
+`diner_demo` already has three allergens (Peanuts – Anaphylactic, Shellfish – Severe, Milk – Mild), an active Chef Card and a draft Chef Card. `kitchen_demo` can open **All Chef Cards**, the allergen catalog and the rule library.
+
 ## Tech Stack
 - Django (full stack, Django templates)
 - PostgreSQL (Supabase)
+- Render (gunicorn + WhiteNoise) for hosting
 
 ## User Roles
 - **Diner**: manages allergen profile, Chef Cards, QR code, emergency contacts
@@ -76,3 +93,44 @@ python manage.py test chefcards -v 2    # core feature tests, with names
 ```
 
 The tests run on a temporary in-memory SQLite database, so they never change the Supabase data. The 23 tests cover valid and invalid input, login required, blocked access to another user's records, role checks, business rules BR-07/13/14/15, the custom 404 page and delete confirmation.
+
+## Deployment Steps (PD4)
+
+Deployed on **Render** (free web service) with the database on **Supabase PostgreSQL**. Work was done on `deploy/production-settings`, merged into `develop`, then `develop` into `main`. Render deploys from `main`.
+
+**1. Production settings (in the code)**
+- `SECRET_KEY`, `DEBUG` and the database connection come from environment variables, never from the code.
+- `DATABASE_URL` (one connection string) is read with `dj-database-url`. Locally the separate `DB_*` values in `.env` still work.
+- `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` come from environment variables, and Render's own hostname (`RENDER_EXTERNAL_HOSTNAME`) is added automatically.
+- On Render, HTTPS redirect, secure cookies and HSTS are switched on.
+- Static files are collected into `staticfiles/` and served by **WhiteNoise**.
+- The app runs on **gunicorn**, not `runserver`.
+- With `DEBUG=False`, invalid URLs show the custom `templates/404.html`.
+
+**2. Database (Supabase)**
+1. Supabase project → **Connect** → copy the **Session pooler** connection string. Render can't reach the IPv6-only direct connection.
+2. Replace `[YOUR-PASSWORD]` with the database password.
+
+**3. Render web service**
+1. Render → **New → Web Service** → connect the GitHub repo, branch `main`.
+2. Runtime **Python 3**, Build command `bash build.sh`, Start command `gunicorn platesafe.wsgi:application`, Instance type **Free**.
+3. Environment variables:
+
+| Key | Value |
+| --- | --- |
+| `SECRET_KEY` | a long random string |
+| `DEBUG` | `False` |
+| `DATABASE_URL` | the Supabase session-pooler connection string |
+| `ALLOWED_HOSTS` | `platesafe-despues.onrender.com` |
+| `CSRF_TRUSTED_ORIGINS` | `https://platesafe-despues.onrender.com` |
+| `PYTHON_VERSION` | `3.13.1` |
+
+4. **Create Web Service**. `build.sh` installs the packages, runs `collectstatic`, applies all migrations to Supabase and seeds the allergen catalog, rule library and demo accounts (`seed_demo`).
+
+**4. Checks after deploying**
+- Open the link in a private window: it loads over HTTPS with CSS.
+- Log in as `diner_demo` and `kitchen_demo` and test the Chef Card flow.
+- Open a made-up URL (e.g. `/does-not-exist/`): the custom 404 page appears, not a Django debug page.
+
+**Known limitation:** Render's free plan has no persistent disk, so uploaded profile photos are lost when the service redeploys or restarts. All other data lives in Supabase.
+
